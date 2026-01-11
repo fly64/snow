@@ -223,6 +223,35 @@ impl TransportState {
     pub fn is_initiator(&self) -> bool {
         self.initiator
     }
+
+    /// Write message with custom AAD and explicit nonce (JarvisPAI extension)
+    ///
+    /// This is a JarvisPAI-specific extension for compatibility with Android SecureChannel.
+    /// Android uses 12-byte random nonce with custom AAD.
+    pub fn write_message_with_ad(
+        &mut self,
+        payload: &[u8],
+        ad: &[u8],
+        nonce: &[u8; 12],
+        message: &mut [u8],
+    ) -> Result<usize, Error> {
+        let cipher =
+            if self.initiator { &mut self.cipherstates.0 } else { &mut self.cipherstates.1 };
+        cipher.encrypt_ad_nonce(nonce, ad, payload, message)
+    }
+
+    /// Read message with custom AAD and explicit nonce (JarvisPAI extension)
+    pub fn read_message_with_ad(
+        &mut self,
+        message: &[u8],
+        ad: &[u8],
+        nonce: &[u8; 12],
+        payload: &mut [u8],
+    ) -> Result<usize, Error> {
+        let cipher =
+            if self.initiator { &mut self.cipherstates.1 } else { &mut self.cipherstates.0 };
+        cipher.decrypt_ad_nonce(nonce, ad, message, payload)
+    }
 }
 
 impl fmt::Debug for TransportState {

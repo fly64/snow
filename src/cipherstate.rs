@@ -85,6 +85,53 @@ impl CipherState {
     pub fn set_nonce(&mut self, nonce: u64) {
         self.n = nonce;
     }
+
+    /// Encrypt with explicit 12-byte nonce and AAD (JarvisPAI extension)
+    ///
+    /// Does NOT increment internal nonce counter - caller manages nonce externally.
+    pub(crate) fn encrypt_ad_nonce(
+        &mut self,
+        nonce_bytes: &[u8; 12],
+        ad: &[u8],
+        plaintext: &[u8],
+        out: &mut [u8],
+    ) -> Result<usize, Error> {
+        if !self.has_key {
+            return Err(StateProblem::MissingKeyMaterial.into());
+        }
+
+        // Convert 12-byte nonce to u64 for cipher (use first 8 bytes as little-endian)
+        let mut nonce_arr = [0u8; 8];
+        nonce_arr.copy_from_slice(&nonce_bytes[..8]);
+        let nonce_u64 = u64::from_le_bytes(nonce_arr);
+
+        let len = self.cipher.encrypt(nonce_u64, ad, plaintext, out);
+        Ok(len)
+    }
+
+    /// Decrypt with explicit 12-byte nonce and AAD (JarvisPAI extension)
+    pub(crate) fn decrypt_ad_nonce(
+        &mut self,
+        nonce_bytes: &[u8; 12],
+        ad: &[u8],
+        ciphertext: &[u8],
+        out: &mut [u8],
+    ) -> Result<usize, Error> {
+        if (ciphertext.len() < TAGLEN) || out.len() < (ciphertext.len() - TAGLEN) {
+            return Err(Error::Decrypt);
+        }
+
+        if !self.has_key {
+            return Err(StateProblem::MissingKeyMaterial.into());
+        }
+
+        // Convert 12-byte nonce to u64 for cipher (use first 8 bytes as little-endian)
+        let mut nonce_arr = [0u8; 8];
+        nonce_arr.copy_from_slice(&nonce_bytes[..8]);
+        let nonce_u64 = u64::from_le_bytes(nonce_arr);
+
+        self.cipher.decrypt(nonce_u64, ad, ciphertext, out)
+    }
 }
 
 pub(crate) struct CipherStates(pub CipherState, pub CipherState);
